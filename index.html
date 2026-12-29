@@ -129,8 +129,10 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const pad=n=>n<10?'0'+n:''+n;
 function todayStr(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
 const fmt=n=>Math.round(+n||0).toLocaleString('en-US');
-const VERSION='3.1';
-const ACCN={cash:'نقد',card:'بطاقة',none:'بدون'},ACCI={cash:'💵',card:'💳',none:'⛔'};
+const VERSION='4.0';
+const ACCN={cash:'نقد',card:'QI',card2:'TBI',none:'بدون'},ACCI={cash:'💵',card:'💳',card2:'🏦',none:'⛔'};
+const ACCS=['cash','card','card2'];
+const normAcc=v=>ACCS.indexOf(v)>=0?v:'cash';
 const fmtC=(n,c)=>c==='USD'?'$'+(Math.round((+n||0)*100)/100).toLocaleString('en-US'):fmt(n);
 const fmtA=x=>fmtC(x.amount,x.cur);
 const rateOf=x=>(+x.rate>0?+x.rate:((D&&+D.meta.rate>0)?+D.meta.rate:1500));
@@ -358,17 +360,17 @@ const incOf=m=>act(D.incomes).filter(x=>x.date.startsWith(m));
 const expOf=m=>act(D.expenses).filter(x=>x.date.startsWith(m));
 const sum=L=>Math.round(L.reduce((a,x)=>a+iq(x),0)*100)/100;
 function balances(){
-  const b={cash:{IQD:0,USD:0},card:{IQD:0,USD:0}};
+  const b={cash:{IQD:0,USD:0},card:{IQD:0,USD:0},card2:{IQD:0,USD:0}};
   const add=(a,c,v)=>{if(b[a])b[a][c==='USD'?'USD':'IQD']+=(+v||0);};
   const o=D.meta.open||{};
-  ['cash','card'].forEach(a=>['IQD','USD'].forEach(c=>{add(a,c,(o[a]||{})[c]);}));
+  ACCS.forEach(a=>['IQD','USD'].forEach(c=>{add(a,c,(o[a]||{})[c]);}));
   act(D.incomes).forEach(x=>add(x.acc,x.cur,x.amount));
   act(D.expenses).forEach(x=>add(x.acc,x.cur,-x.amount));
   act(D.savings).forEach(x=>add(x.acc||'cash',x.cur,-x.amount));
   act(D.debts).forEach(d=>{
     const s=d.kind==='owe'?1:-1;
-    if(d.acc==='cash'||d.acc==='card')add(d.acc,d.cur,s*d.amount);
-    (d.pays||[]).filter(p=>!p.del).forEach(p=>{if(p.acc==='cash'||p.acc==='card')add(p.acc,d.cur,-s*p.amount);});
+    if(b[d.acc])add(d.acc,d.cur,s*d.amount);
+    (d.pays||[]).filter(p=>!p.del).forEach(p=>{if(b[p.acc])add(p.acc,d.cur,-s*p.amount);});
   });
   act(D.moves).forEach(m=>{
     if(m.kind==='xfer'){add(m.from,m.cur,-m.amount);add(m.to,m.cur,m.amount);}
@@ -555,7 +557,7 @@ function segHtml(label,name,opts,val,act,id){
   return '<label>'+esc(label)+'</label><div class="seg"'+(id?' id="'+id+'"':'')+'><input type="hidden" name="'+name+'" value="'+esc(val)+'">'
    +opts.map(o=>'<button type="button" class="segb'+(o[0]===val?' on':'')+'" data-act="'+(act||'pickSeg')+'" data-v="'+esc(o[0])+'">'+esc(o[1])+'</button>').join('')+'</div>';
 }
-const ACCOPT=[['cash','💵 نقد'],['card','💳 بطاقة']];
+const ACCOPT=[['cash','💵 نقد'],['card','💳 QI'],['card2','🏦 TBI']];
 function accHtml(v,withNone,label){
   return segHtml(label||'الحساب','acc',withNone?ACCOPT.concat([['none','⛔ لا يؤثر']]):ACCOPT,v||'cash','pickSeg','segAcc');
 }
@@ -597,7 +599,7 @@ function saveExp(f){
   const e=f.elements;const m=readMoney(e);
   if(m.err){toast(m.err,null,'err');return;}
   if(!e.cat.value){toast('اختر الباب',null,'err');return;}
-  const date=e.date.value||todayStr(),id=e.eid.value,acc=e.acc.value==='card'?'card':'cash';
+  const date=e.date.value||todayStr(),id=e.eid.value,acc=normAcc(e.acc.value);
   const rec={date:date,cat:e.cat.value,amount:m.amt,cur:m.cur,rate:m.rate,acc:acc,note:e.note.value.trim()};
   if(id){const x=D.expenses.find(a=>a.id===id);if(x)Object.assign(x,rec);}
   else D.expenses.push(Object.assign({id:uid(),ts:Date.now()},rec));
@@ -632,7 +634,7 @@ function saveInc(f){
   const e=f.elements;const m=readMoney(e);
   if(!e.src.value){toast('اختر المصدر',null,'err');return;}
   if(m.err){toast(m.err,null,'err');return;}
-  const date=e.date.value||todayStr(),id=e.eid.value,acc=e.acc.value==='cash'?'cash':'card';
+  const date=e.date.value||todayStr(),id=e.eid.value,acc=ACCS.indexOf(e.acc.value)>=0?e.acc.value:'card';
   const base=toNum(e.base&&e.base.value)||0,pct=toNum(e.pct&&e.pct.value)||0;
   const rec={date:date,src:e.src.value,amount:m.amt,cur:m.cur,rate:m.rate,acc:acc,note:e.note.value.trim(),base:base,pct:pct};
   if(id){const x=D.incomes.find(a=>a.id===id);if(x)Object.assign(x,rec);}
@@ -658,7 +660,7 @@ function savForm(x){
 function saveSav(f){
   const e=f.elements;const m=readMoney(e);
   if(m.err){toast(m.err,null,'err');return;}
-  const id=e.eid.value,date=e.date.value||todayStr(),acc=e.acc.value==='card'?'card':'cash';
+  const id=e.eid.value,date=e.date.value||todayStr(),acc=normAcc(e.acc.value);
   const rec={date:date,amount:m.amt,cur:m.cur,rate:m.rate,acc:acc,note:e.note.value.trim()};
   if(id){const x=D.savings.find(a=>a.id===id);if(x)Object.assign(x,rec);}
   else D.savings.push(Object.assign({id:uid(),ts:Date.now(),cyc:curCyc()},rec));
@@ -700,7 +702,7 @@ function saveBreak(f){
     if(!(v>=0)||v>1e12){toast('المبلغ غير صحيح',null,'err');return;}
     act2[p[0]]=v;
   }
-  const acc=e.acc.value==='card'?'card':'cash',date=e.date.value||todayStr();
+  const acc=normAcc(e.acc.value),date=e.date.value||todayStr();
   confirmBox('المتوقع: '+curTxt(b)+'\nالفعلي: '+curTxt(act2)+'\nالفرق: '+diffTxt(b,act2)+'\n\nسيُضاف الفعلي إلى '+ACCN[acc]+' وتبدأ حصالة جديدة. متأكد؟',()=>{doBreak(b,act2,acc,date);},'نعم، اكسرها');
 }
 function doBreak(exp,actual,acc,date){
@@ -766,7 +768,7 @@ function saveDebt(f){
   if(!person){toast('اكتب اسم الشخص',null,'err');return;}
   if(m.err){toast(m.err,null,'err');return;}
   const id=e.eid.value;
-  const acc=['cash','card','none'].indexOf(e.acc.value)>=0?e.acc.value:'none';
+  const acc=['cash','card','card2','none'].indexOf(e.acc.value)>=0?e.acc.value:'none';
   const rec={kind:e.kind.value==='owe'?'owe':'lent',person:person,amount:m.amt,cur:m.cur,rate:m.rate,date:e.date.value||todayStr(),due:e.due.value||'',acc:acc,note:e.note.value.trim()};
   if(id){const d=D.debts.find(a=>a.id===id);if(d)Object.assign(d,rec);}
   else D.debts.push(Object.assign({id:uid(),pays:[],ts:Date.now()},rec));
@@ -780,7 +782,7 @@ function payForm(d){
    '<form id="frmPay"><input type="hidden" name="did" value="'+esc(d.id)+'">'
    +'<p class="sub">المتبقي: <b>'+fmtC(left,d.cur)+'</b></p>'
    +'<label>مبلغ الدفعة ('+(d.cur==='USD'?'دولار':'دينار')+')</label><input class="big" type="text" inputmode="decimal" name="amt" data-focus="1" autocomplete="off" value="'+esc(left)+'">'
-   +accHtml(d.acc==='card'?'card':(d.acc==='none'?'none':'cash'),true,d.kind==='lent'?'دخلت إلى':'خرجت من')
+   +accHtml((d.acc==='none'||ACCS.indexOf(d.acc)>=0)?d.acc:'cash',true,d.kind==='lent'?'دخلت إلى':'خرجت من')
    +'<label>التاريخ</label><input type="date" name="date" value="'+todayStr()+'">'
    +'<label>ملاحظة (اختياري)</label><input type="text" name="note">'
    +'<button class="btn pri full" type="submit">💾 تسجيل الدفعة</button></form>');
@@ -790,7 +792,7 @@ function savePay(f){
   const amt=toNum(e.amt.value);
   if(!(amt>0)){toast('اكتب المبلغ بشكل صحيح',null,'err');return;}
   if(amt>debtLeft(d)+0.001){toast('المبلغ أكبر من المتبقي ('+fmtC(debtLeft(d),d.cur)+')',null,'err');return;}
-  const acc=['cash','card','none'].indexOf(e.acc.value)>=0?e.acc.value:'none';
+  const acc=['cash','card','card2','none'].indexOf(e.acc.value)>=0?e.acc.value:'none';
   d.pays.push({id:uid(),date:e.date.value||todayStr(),amount:amt,acc:acc,note:e.note.value.trim(),ts:Date.now()});
   save();closeModal();render();
   toast(debtLeft(d)<=0.0001?'✓ تم سداد الدين بالكامل':'✓ تم تسجيل الدفعة');
@@ -811,14 +813,14 @@ function debtDetail(id){
 function balCard(){
   const b=balances();
   const line=a=>'<div class="between" style="padding:6px 0"><span>'+ACCI[a]+' <b>'+ACCN[a]+'</b></span><b class="'+((b[a].IQD<0||b[a].USD<0)?'out':'in')+'">'+curTxt(b[a])+'</b></div>';
-  const tot={IQD:b.cash.IQD+b.card.IQD,USD:b.cash.USD+b.card.USD};
-  return '<div class="card piggy"><h3>💰 المتوفر الآن</h3>'+line('cash')+line('card')
+  const tot={IQD:0,USD:0};ACCS.forEach(a=>{tot.IQD+=b[a].IQD;tot.USD+=b[a].USD;});
+  return '<div class="card piggy"><h3>💰 المتوفر الآن</h3>'+ACCS.map(line).join('')
    +'<div class="between" style="border-top:1px solid var(--bd);padding-top:6px"><b>الإجمالي</b><b>'+curTxt(tot)+'</b></div>'
-   +'<div style="margin-top:8px"><button class="sm pri" data-act="xfer" data-f="card" data-t="cash">🏧 سحب من البطاقة</button><button class="sm" data-act="xfer" data-f="cash" data-t="card">⬆️ إيداع في البطاقة</button><button class="sm" data-act="adj">⚖️ تسوية</button></div></div>';
+   +'<div style="margin-top:8px"><button class="sm pri" data-act="xfer" data-f="card" data-t="cash">🏧 سحب من '+esc(ACCN.card)+'</button><button class="sm pri" data-act="xfer" data-f="card2" data-t="cash">🏧 سحب من '+esc(ACCN.card2)+'</button><button class="sm" data-act="xfer" data-f="cash" data-t="card">🔁 تحويل</button><button class="sm" data-act="adj">⚖️ تسوية</button></div></div>';
 }
 function topExtras(){
   let h='';const m=ui.month;
-  if(!D.meta.openSet)h+='<div class="warnbox">💰 حدّد المبالغ التي معك الآن (نقد وبطاقة) ليبدأ البرنامج حساب المتوفر<div style="margin-top:8px"><button class="sm" data-act="openForm">تحديد الآن</button></div></div>';
+  if(!D.meta.openSet)h+='<div class="warnbox">💰 حدّد المبالغ التي معك الآن (نقد + بطاقتا QI وTBI) ليبدأ البرنامج حساب المتوفر<div style="margin-top:8px"><button class="sm" data-act="openForm">تحديد الآن</button></div></div>';
   const dl=act(D.debts).filter(d=>debtLeft(d)>0.0001&&d.due&&daysTo(d.due)<=7).sort((a,b)=>a.due<b.due?-1:1);
   if(dl.length)h+='<div class="warnbox">🔔 ديون قريبة السداد<div style="font-weight:600;margin-top:4px">'+dl.map(d=>{const n=daysTo(d.due);return (d.kind==='lent'?'👤 ':'🙏 ')+esc(d.person)+' — '+fmtC(debtLeft(d),d.cur)+' — '+(n<0?'متأخر '+(-n)+' يوم':(n===0?'اليوم':'بعد '+n+' يوم'));}).join('<br>')+'</div><div style="margin-top:8px"><button class="sm" data-act="tab" data-t="debt">فتح الديون</button></div></div>';
   if(m===todayStr().slice(0,7)&&!savOf(m).some(x=>cycNo(x)===curCyc()&&x.amount>0))h+='<div class="warnbox">🐷 لم تودع في الحصالة هذا الشهر بعد<div style="margin-top:8px"><button class="sm" data-act="addSav">+ إيداع الآن</button></div></div>';
@@ -832,9 +834,11 @@ function piggyCard(m){
   return h+'<div style="margin-top:8px"><button class="sm pri" data-act="addSav">+ إيداع</button><button class="sm" data-act="savList">📜 السجل</button><button class="sm" data-act="breakForm">🔨 كسر الحصالة</button><button class="sm" data-act="setGoal">🎯 الهدف</button></div></div>';
 }
 function xferForm(f,t){
-  openModal(f==='card'?'🏧 سحب من البطاقة':'⬆️ إيداع في البطاقة',
-   '<form id="frmXfer"><input type="hidden" name="from" value="'+f+'"><input type="hidden" name="to" value="'+t+'">'
-   +'<p class="sub">من '+ACCN[f]+' إلى '+ACCN[t]+'</p>'
+  f=ACCS.indexOf(f)>=0?f:'card';t=ACCS.indexOf(t)>=0?t:'cash';
+  const opt=v=>ACCS.map(a=>'<option value="'+a+'"'+(a===v?' selected':'')+'>'+ACCI[a]+' '+esc(ACCN[a])+'</option>').join('');
+  openModal('🔁 تحويل بين الحسابات',
+   '<form id="frmXfer"><label>من</label><select name="from">'+opt(f)+'</select>'
+   +'<label>إلى</label><select name="to">'+opt(t)+'</select>'
    +'<label>المبلغ</label><input class="big" type="text" inputmode="decimal" name="amt" data-focus="1" autocomplete="off" placeholder="0">'
    +curHtml('IQD',0,true)
    +'<label>التاريخ</label><input type="date" name="date" value="'+todayStr()+'">'
@@ -844,21 +848,22 @@ function xferForm(f,t){
 function saveXfer(f){
   const e=f.elements;const m=readMoney(e,true);
   if(m.err){toast(m.err,null,'err');return;}
+  if(e.from.value===e.to.value){toast('اختر حسابين مختلفين',null,'err');return;}
   D.moves.push({id:uid(),kind:'xfer',date:e.date.value||todayStr(),from:e.from.value,to:e.to.value,amount:m.amt,cur:m.cur,note:e.note.value.trim(),ts:Date.now()});
-  save();closeModal();render();toast('✓ تم التحويل: '+fmtC(m.amt,m.cur));
+  save();closeModal();render();toast('✓ تم التحويل: '+fmtC(m.amt,m.cur)+' من '+ACCN[e.from.value]+' إلى '+ACCN[e.to.value]);
 }
 function adjForm(){
   const b=balances();
   openModal('⚖️ تسوية الصندوق',
    '<form id="frmAdj"><p class="sub">اعدّ ما معك فعلاً واكتبه، فيسجّل البرنامج الفرق ليطابق الواقع. اترك الخانة فارغة لعملة لا تريد تسويتها.</p>'
    +accHtml('cash')
-   +'<p class="sub">حسب البرنامج: نقد '+curTxt(b.cash)+' • بطاقة '+curTxt(b.card)+'</p>'
+   +'<p class="sub">حسب البرنامج: '+ACCS.map(a=>ACCN[a]+' '+curTxt(b[a])).join(' • ')+'</p>'
    +'<label>المبلغ الفعلي بالدينار</label><input class="big" type="text" inputmode="decimal" name="cI" data-focus="1" autocomplete="off" placeholder="0">'
    +'<label>المبلغ الفعلي بالدولار $ (اختياري)</label><input type="text" inputmode="decimal" name="cU" autocomplete="off">'
    +'<button class="btn pri full" type="submit">💾 تسوية</button></form>');
 }
 function saveAdj(f){
-  const e=f.elements,acc=e.acc.value==='card'?'card':'cash',b=balances()[acc];
+  const e=f.elements,acc=normAcc(e.acc.value),b=balances()[acc];
   const out=[];const mv=[];
   for(const p of [['IQD',e.cI],['USD',e.cU]]){
     const s=String(p[1].value).trim();if(s==='')continue;
@@ -877,12 +882,13 @@ function openForm(){
   openModal('💰 المبالغ التي معك الآن',
    '<form id="frmOpen"><p class="sub">اكتب ما معك حالياً، ويبدأ البرنامج الحساب منه. يمكنك تعديله لاحقاً.</p>'
    +inp('💵 نقد بالدينار','cashIQD',g('cash','IQD'),1)+inp('💵 نقد بالدولار $','cashUSD',g('cash','USD'))
-   +inp('💳 البطاقة بالدينار','cardIQD',g('card','IQD'))+inp('💳 البطاقة بالدولار $','cardUSD',g('card','USD'))
+   +inp('💳 '+ACCN.card+' بالدينار','cardIQD',g('card','IQD'))+inp('💳 '+ACCN.card+' بالدولار $','cardUSD',g('card','USD'))
+   +inp('🏦 '+ACCN.card2+' بالدينار','card2IQD',g('card2','IQD'))+inp('🏦 '+ACCN.card2+' بالدولار $','card2USD',g('card2','USD'))
    +'<button class="btn pri full" type="submit">💾 حفظ</button></form>');
 }
 function saveOpen(f){
   const e=f.elements,n=x=>Math.max(0,toNum(x.value)||0);
-  D.meta.open={cash:{IQD:n(e.cashIQD),USD:n(e.cashUSD)},card:{IQD:n(e.cardIQD),USD:n(e.cardUSD)}};
+  D.meta.open={cash:{IQD:n(e.cashIQD),USD:n(e.cashUSD)},card:{IQD:n(e.cardIQD),USD:n(e.cardUSD)},card2:{IQD:n(e.card2IQD),USD:n(e.card2USD)}};
   D.meta.openSet=1;save();closeModal();render();toast('✓ تم حفظ الأرصدة');
 }
 function rateForm(){
