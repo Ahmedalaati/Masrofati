@@ -107,8 +107,8 @@ main{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 nav button{font-size:11px}
 nav button span{font-size:19px}
 .abadge{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:26px;padding:0 8px;border-radius:8px;color:#fff;font-weight:800;font-size:12px;vertical-align:middle;overflow:hidden;line-height:1}
-.abadge.img{background:#fff;border:1px solid var(--bd);padding:2px 4px}
-.abadge img{height:20px;max-width:64px;object-fit:contain;display:block}
+.abadge.img{background:#000;border:0;padding:0;min-width:0;width:28px;height:28px;border-radius:8px}
+.abadge img{width:100%;height:100%;object-fit:cover;display:block}
 .segb .abadge{margin-inline-end:4px}
 </style>
 </head>
@@ -133,7 +133,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const pad=n=>n<10?'0'+n:''+n;
 function todayStr(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
 const fmt=n=>Math.round(+n||0).toLocaleString('en-US');
-const VERSION='4.1';
+const VERSION='4.2';
 const ACCN={cash:'نقد',card:'QI',card2:'TBI',none:'بدون'},ACCI={cash:'💵',card:'💳',card2:'🏦',none:'⛔'};
 const ACCS=['cash','card','card2'];
 const normAcc=v=>ACCS.indexOf(v)>=0?v:'cash';
