@@ -133,7 +133,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const pad=n=>n<10?'0'+n:''+n;
 function todayStr(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
 const fmt=n=>Math.round(+n||0).toLocaleString('en-US');
-const VERSION='4.2';
+const VERSION='4.3';
 const ACCN={cash:'نقد',card:'QI',card2:'TBI',none:'بدون'},ACCI={cash:'💵',card:'💳',card2:'🏦',none:'⛔'};
 const ACCS=['cash','card','card2'];
 const normAcc=v=>ACCS.indexOf(v)>=0?v:'cash';
@@ -350,12 +350,20 @@ function fail(err){try{console.error(err);}catch(e){}toast('حصل خطأ بسي
 window.addEventListener('error',e=>{fail(e&&e.error);});
 window.addEventListener('unhandledrejection',e=>{fail(e&&e.reason);});
 function openModal(title,body){
+  if(!mPushed){mPushed=true;try{history.pushState({tab:ui.tab,m:1},'');}catch(e){}}
   $('#modal').innerHTML='<div class="ovl" data-act="closeBg"><div class="sheet" role="dialog"><div class="sh-h"><b>'+esc(title)+'</b><button class="x" type="button" data-act="close">✕</button></div>'+body+'</div></div>';
   setTimeout(()=>{const f=$('#modal input[type=text],#modal input[type=number]');if(f&&f.dataset.focus)f.focus();},60);
 }
 function clearDraft(){try{localStorage.removeItem(DRAFT);}catch(e){}}
 function getDraft(){try{const s=localStorage.getItem(DRAFT);if(!s)return null;const d=JSON.parse(s);if(!d||Date.now()-d.t>172800000||!(toNum(d.amt)>0))return null;return d;}catch(e){return null;}}
-function closeModal(){$('#modal').innerHTML='';clearDraft();}
+let mPushed=false;
+function closeModal(){$('#modal').innerHTML='';clearDraft();
+  setTimeout(()=>{if(mPushed&&!$('#modal').innerHTML){mPushed=false;try{history.back();}catch(e){}}},0);}
+window.addEventListener('popstate',e=>{
+  if($('#modal')&&$('#modal').innerHTML){mPushed=false;ui.afterCat=false;$('#modal').innerHTML='';clearDraft();return;}
+  const s=e.state||{};const tb=s.tab||'home';
+  if(D&&ui.tab!==tb){ui.tab=tb;ui.fcat='';ui.fsrc='';render();window.scrollTo(0,0);}
+});
 let deferredPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;if(ui.tab==='set'&&D)render();});
 window.addEventListener('appinstalled',()=>{deferredPrompt=null;if(D)render();});
@@ -1030,7 +1038,7 @@ function askRestore(o,label,srcName){
 
 /* ============ الأحداث ============ */
 const ACT={
-  tab:el=>{ui.tab=el.dataset.t;ui.fcat='';ui.fsrc='';render();window.scrollTo(0,0);},
+  tab:el=>{if(ui.tab!==el.dataset.t){try{history.pushState({tab:el.dataset.t},'');}catch(e){}}ui.tab=el.dataset.t;ui.fcat='';ui.fsrc='';render();window.scrollTo(0,0);},
   pm:el=>{ui.month=shiftMonth(ui.month,+el.dataset.d);render();},
   goToday:()=>{ui.month=todayStr().slice(0,7);render();},
   yp:el=>{ui.year+=+el.dataset.d;render();},
@@ -1187,6 +1195,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
 (async function init(){
   try{
     await load();
+  try{history.replaceState({tab:'home'},'');}catch(e){}
     applyNames();
     try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
     if(FSA){try{dirHandle=await idbGet('kv','dir')||null;if(dirHandle)dirOK=await ensureDirPerm(false);}catch(e){dirHandle=null;}}
